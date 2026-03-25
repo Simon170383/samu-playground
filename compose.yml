@@ -1,0 +1,98 @@
+services:
+  nginx:
+    image: nginx:stable
+    container_name: samu-nginx-v2
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT}:80"
+    volumes:
+      - "${WEBROOT}:/usr/share/nginx/html:ro"
+      - "${LOGS}:/var/log/nginx"
+
+  frontend:
+    image: node:25
+    container_name: samu-frontend
+    working_dir: /app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT}:5173"
+    volumes:
+      - "${FRONTEND_PATH}:/app"
+      - /app/node_modules
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+
+  backend:
+    image: node:25
+    container_name: samu-backend
+    working_dir: /app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${BACKEND_PORT}:3000"
+    volumes:
+      - "${BACKEND_PATH}:/app"
+      - /app/node_modules
+    command: sh -c "npm install && npm run dev"
+
+  mariadb:
+    image: mariadb:11
+    container_name: samu-mariadb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MARIADB_PORT}:3306"
+    environment:
+      MARIADB_ROOT_PASSWORD: "${MARIADB_ROOT_PASSWORD}"
+      MARIADB_DATABASE: "${MARIADB_DATABASE}"
+      MARIADB_USER: "${MARIADB_USER}"
+      MARIADB_PASSWORD: "${MARIADB_PASSWORD}"
+    volumes:
+      - "${MARIADB_DATA}:/var/lib/mysql"
+
+  adminer:
+    image: adminer
+    container_name: samu-adminer
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:${ADMINER_PORT}:8080"
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION}
+    container_name: samu-elasticsearch
+    restart: unless-stopped
+    environment:
+      discovery.type: "${ELASTIC_DISCOVERY_TYPE}"
+      xpack.security.enabled: "${ELASTIC_SECURITY}"
+      ES_JAVA_OPTS: "${ELASTICSEARCH_JAVA_OPTS}"
+    ports:
+      - "127.0.0.1:${ELASTICSEARCH_PORT}:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:${ELASTIC_VERSION}
+    container_name: samu-kibana
+    restart: unless-stopped
+    depends_on:
+      - elasticsearch
+    environment:
+      ELASTICSEARCH_HOSTS: "http://elasticsearch:9200"
+    ports:
+      - "127.0.0.1:${KIBANA_PORT}:5601"
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:${ELASTIC_VERSION}
+    container_name: samu-filebeat
+    user: root
+    restart: unless-stopped
+    depends_on:
+      - elasticsearch
+      - kibana
+    volumes:
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - "${LOGS}:/host-logs/nginx:ro"
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: ["filebeat", "-e", "--strict.perms=false"]
+
+volumes:
+  elasticsearch_data:

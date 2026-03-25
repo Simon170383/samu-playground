@@ -1,0 +1,72 @@
+filebeat.inputs:
+  - type: filestream
+    id: nginx-access
+    enabled: true
+    paths:
+      - /host-logs/nginx/access.log
+    fields:
+      app: nginx
+      log_type: access
+    fields_under_root: true
+
+  - type: filestream
+    id: nginx-error
+    enabled: true
+    paths:
+      - /host-logs/nginx/error.log
+    fields:
+      app: nginx
+      log_type: error
+    fields_under_root: true
+
+  - type: filestream
+    id: samu-frontend-log
+    enabled: true
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    parsers:
+      - container:
+          stream: all
+          format: docker
+    processors:
+      - add_docker_metadata:
+          host: "unix:///var/run/docker.sock"
+      - drop_event:
+          when:
+            not:
+              equals:
+                container.name: "samu-frontend"
+      - add_fields:
+          target: ""
+          fields:
+            app: frontend
+            log_type: container
+
+  - type: filestream
+    id: samu-backend-log
+    enabled: true
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    parsers:
+      - container:
+          stream: all
+          format: docker
+    processors:
+      - add_docker_metadata:
+          host: "unix:///var/run/docker.sock"
+      - drop_event:
+          when:
+            not:
+              equals:
+                container.name: "samu-backend"
+      - add_fields:
+          target: ""
+          fields:
+            app: backend
+            log_type: container
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+
+setup.kibana:
+  host: "http://kibana:5601"
